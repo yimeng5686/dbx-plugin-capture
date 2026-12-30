@@ -1,0 +1,47 @@
+[package]
+name = "dbx-plugin-capture"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace]
+
+# Resolve the SDK against this repository (matches the packager's injected
+# patch when DBX_PLUGIN_SDK_ROOT points at the dbx checkout).
+[patch.crates-io]
+dbx-plugin-sdk = { path = "../../../plugins/sdk/rust/dbx-plugin-sdk" }
+
+[dependencies]
+dbx-plugin-sdk = { version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rcgen = { version = "0.13", features = ["pem", "ring", "x509-parser"] }
+x509-parser = "0.15"
+httparse = "1"
+http = "1"
+h2 = "0.4"
+bytes = "1"
+flate2 = "1"
+brotli = { version = "7", default-features = false, features = ["std"] }
+webpki-roots = "0.26"
+rustls-pemfile = "2"
+md-5 = "0.10"
+
+# build.rs reads ../manifest.json to embed the manifest version.
+[build-dependencies]
+serde_json = "1"
+
+# Native file-open dialog for the adb.exe picker (Windows IFileDialog).
+[target.'cfg(windows)'.dependencies]
+rfd = "0.15"
+
+# Keep plugin binaries close to the host app's size: default release settings
+# leave ~20MB of symbols and unoptimized generic code in an OpenDAL-sized backend.
+# panic stays "unwind" so the sidecar protocol can report panics as errors.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

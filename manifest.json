@@ -1,0 +1,53 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/main/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "io.github.yimeng5686.capture",
+  "name": "DBX Capture",
+  "version": "0.2.0",
+  "publisher": "yimeng5686",
+  "description": "Network packet capture plugin: HTTP/HTTPS + WebSocket/HTTP2 traffic inspection for desktop and mobile devices.",
+  "icon": "assets/plugin.svg",
+  "permissions": [
+    "host.binary",
+    "host.filesystem",
+    "host.storage",
+    "host.events"
+  ],
+  "engines": {
+    "host_api": "1"
+  },
+  "entrypoints": {
+    "backend": {
+      "protocol_versions": [
+        1
+      ],
+      "transport": "stdio-jsonl",
+      "executable": "bin/dbx-plugin-capture"
+    },
+    "ui": {
+      "root": "ui",
+      "entry": "ui/index.html"
+    }
+  },
+  "contributions": [
+    {
+      "type": "workbench",
+      "id": "io.github.yimeng5686.capture.workbench",
+      "label": "DBX Capture",
+      "description": "Traffic capture workbench for HTTP/HTTPS, WebSocket and HTTP/2.",
+      "icon": "assets/plugin.svg"
+    }
+  ],
+  "localizations": {
+    "zh-CN": {
+      "name": "DBX 网络抓包",
+      "description": "仿 Fiddler 的网络抓包插件：查看桌面与移动端（Android/iOS）HTTP/HTTPS、WebSocket、HTTP/2 流量，支持重放与 Map Local。",
+      "contributions": {
+        "io.github.yimeng5686.capture.workbench": {
+          "label": "网络抓包",
+          "description": "查看与操作抓到的网络流量。"
+        }
+      }
+    }
+  }
+}

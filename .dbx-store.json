@@ -1,0 +1,20 @@
+{
+  "name": "DBX Capture",
+  "description": "Network packet capture plugin: HTTP/HTTPS + WebSocket/HTTP2 traffic inspection for desktop and mobile devices.",
+  "icon": "assets/plugin.svg",
+  "tags": [
+    "network",
+    "http",
+    "debugging",
+    "proxy"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/yimeng5686/dbx-plugin-capture",
+  "releaseNotes": "First marketplace release: HTTP/HTTPS, WebSocket and HTTP/2 capture for desktop and Android devices, with CA certificate install, HAR export and traffic replay.",
+  "localizations": {
+    "zh-CN": {
+      "name": "DBX Capture",
+      "description": "Network packet capture plugin: HTTP/HTTPS + WebSocket/HTTP2 traffic inspection for desktop and mobile devices."
+    }
+  }
+}

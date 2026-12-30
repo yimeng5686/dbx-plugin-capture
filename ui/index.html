@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DBX Capture</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: Inter, ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+        --border: color-mix(in srgb, CanvasText 14%, transparent);
+        --panel: color-mix(in srgb, Canvas 94%, transparent);
+        --muted: color-mix(in srgb, CanvasText 55%, transparent);
+        --accent: #6d5dfc;
+        --ok: #2e9e5b;
+        --warn: #d08b1d;
+        --err: #d64545;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: Canvas; color: CanvasText; font-size: 13px; }
+      header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+      header h1 { font-size: 15px; margin: 0 8px 0 0; }
+      .pill { padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; border: 1px solid var(--border); }
+      .pill.running { color: var(--ok); }
+      .pill.stopped { color: var(--muted); }
+      .pill.error { color: var(--err); }
+      button { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+      button:hover { background: color-mix(in srgb, CanvasText 8%, transparent); }
+      button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+      button.danger { color: var(--err); }
+      button:disabled { opacity: .5; cursor: wait; }
+      input, select { font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; }
+      main { flex: 1; display: flex; min-height: 0; }
+      /* Traffic list */
+      #list-pane { width: 46%; min-width: 320px; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+      #filters { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+      #filters input[type=search] { flex: 1; min-width: 120px; }
+      #viewport { flex: 1; overflow-y: auto; position: relative; }
+      #spacer { position: absolute; top: 0; left: 0; width: 100%; }
+      .row { position: absolute; left: 0; right: 0; height: 30px; display: flex; gap: 8px; align-items: center; padding: 0 10px; cursor: pointer; border-bottom: 1px solid color-mix(in srgb, CanvasText 6%, transparent); white-space: nowrap; overflow: hidden; }
+      .row:hover { background: color-mix(in srgb, CanvasText 6%, transparent); }
+      .row.selected { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+      .row .method { font-weight: 700; width: 48px; }
+      .row .status { width: 36px; text-align: right; }
+      .status.s2 { color: var(--ok); } .status.s3 { color: var(--warn); } .status.s4, .status.s5 { color: var(--err); } .status.s0 { color: var(--err); font-weight: 700; }
+      .row .host { opacity: .85; }
+      .row .path { flex: 1; overflow: hidden; text-overflow: ellipsis; opacity: .7; }
+      .row .size { color: var(--muted); }
+      .tag { font-size: 10px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+      /* Detail */
+      #detail { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+      #detail-tabs { display: flex; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--border); }
+      #detail-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 12px; }
+      #detail-tabs button.active { border-bottom-color: var(--accent); font-weight: 600; }
+      #detail-body { flex: 1; overflow: auto; padding: 10px 14px; }
+      table.headers { border-collapse: collapse; width: 100%; margin: 6px 0; }
+      table.headers td { padding: 2px 8px; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, CanvasText 8%, transparent); }
+      table.headers td:first-child { color: var(--muted); white-space: nowrap; }
+      pre.body { white-space: pre-wrap; word-break: break-all; background: color-mix(in srgb, CanvasText 6%, transparent); padding: 10px; border-radius: 8px; max-height: 46vh; overflow: auto; }
+      .meta { color: var(--muted); margin: 4px 0 10px; display: flex; gap: 14px; flex-wrap: wrap; }
+      .placeholder { color: var(--muted); display: grid; place-items: center; height: 100%; text-align: center; padding: 24px; line-height: 1.7; }
+      /* Drawer (device & rules) */
+      #drawer { width: 380px; border-left: 1px solid var(--border); display: none; flex-direction: column; overflow-y: auto; background: var(--panel); }
+      #drawer.open { display: flex; }
+      #drawer section { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+      #drawer h2 { font-size: 13px; margin: 0 0 8px; }
+      .device { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+      .device .serial { font-family: ui-monospace, monospace; }
+      .rule { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
+      .rule code { font-size: 11px; }
+      .form-grid { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 8px; }
+      .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+      .err-text { color: var(--err); font-size: 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>DBX Capture</h1>
+      <span id="status-pill" class="pill stopped">—</span>
+      <button id="btn-start" class="primary">▶ Start</button>
+      <button id="btn-stop" disabled>■ Stop</button>
+      <button id="btn-clear">Clear</button>
+      <button id="btn-pause">Pause</button>
+      <button id="btn-har">HAR</button>
+      <button id="btn-ca">CA</button>
+      <button id="btn-drawer">⚙ Device & Rules</button>
+      <span id="conn-hint" class="hint"></span>
+    </header>
+    <main>
+      <div id="list-pane">
+        <div id="filters">
+          <input id="f-text" type="search" placeholder="filter…" />
+          <select id="f-method">
+            <option value="">All methods</option>
+            <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>CONNECT</option>
+          </select>
+          <select id="f-status">
+            <option value="">All status</option>
+            <option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option><option value="0">Failed</option>
+          </select>
+        </div>
+        <div id="viewport"><div id="spacer"></div></div>
+      </div>
+      <div id="detail"><div id="detail-tabs" hidden>
+          <button data-tab="request" class="active">Request</button>
+          <button data-tab="response">Response</button>
+          <button data-tab="ws">WS</button>
+          <button data-tab="raw">Raw</button>
+        </div>
+        <div id="detail-body"><div class="placeholder">Select an exchange to inspect it.</div></div>
+      </div>
+      <div id="drawer">
+        <section>
+          <h2>Android devices</h2>
+          <div id="device-list" class="hint">—</div>
+          <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap">
+            <button id="btn-devices">Refresh</button>
+            <button id="btn-disconnect" class="danger">Disconnect / restore</button>
+          </div>
+          <div style="margin-top:10px">
+            <div class="hint" id="adb-path-label">ADB path (optional)</div>
+            <div style="display:flex; gap:6px; margin-top:4px">
+              <input id="adb-path" placeholder="C:\platform-tools\adb.exe" style="flex:1" spellcheck="false" />
+              <button id="btn-adb-browse">Browse…</button>
+              <button id="btn-adb-save">Save</button>
+            </div>
+            <p class="hint" id="adb-path-hint"></p>
+          </div>
+          <p class="hint" id="device-guide">
+            Manual mode (no adb): set the phone Wi-Fi proxy to this PC’s IP and the
+            capture port, then install the CA via Settings → Security → Install certificate.
+          </p>
+        </section>
+        <section>
+          <h2>Map Local rules</h2>
+          <div id="rule-list"></div>
+          <div class="form-grid">
+            <input id="rule-host" placeholder="host pattern (.example.com)" />
+            <input id="rule-path" placeholder="path prefix (/api/)" />
+            <input id="rule-file" placeholder="local file path (C:\mock\resp.json)" />
+            <button id="btn-rule-add" class="primary">Add rule</button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script>
+      "use strict";
+      const $ = (id) => document.querySelector(id);
+      const I18N = {
+        en: {
+          start: "▶ Start", stop: "■ Stop", clear: "Clear", paused: "Paused", pause: "Pause", resume: "Resume",
+          running: "Capturing", stopped: "Stopped", failed: "Error", har: "HAR", ca: "CA", drawer: "⚙ Device & Rules",
+          filterText: "filter host / path / method…", allMethods: "All methods", allStatus: "All status",
+          selectHint: "Select an exchange to inspect it.", request: "Request", response: "Response", ws: "WS", raw: "Raw",
+          loadBody: "Load full body", bodyTooBig: "Body exceeded the retention limit (streamed through).",
+          replay: "Replay", replayDone: "Replayed as", mapLocal: "Map Local", devices: "Android devices",
+          refresh: "Refresh", disconnect: "Disconnect / restore", connected: "connected", offline: "offline",
+          restored: "Device restored (proxy & tunnel cleared)", nothingToRestore: "No active session to restore",
+          adbConflict: "adb timed out — usually multiple adb versions keep swapping the adb server. Pick ONE adb everywhere (e.g. the emulator-bundled one).",
+          installUserCa: "Install CA (user)", installSystemCa: "Install CA (system / root)",
+          guide: "Manual mode (no adb): set the phone Wi-Fi proxy to this PC’s IP and the capture port, then install the CA via Settings → Security → Install certificate.",
+          rules: "Map Local rules", addRule: "Add rule", hostPattern: "host pattern (.example.com)",
+          pathPattern: "path prefix (/api/)", filePath: "local file path", noDevices: "No devices found (adb).",
+          adbMissing: "adb not found. Install Android platform-tools or set the ADB env var.",
+          needStart: "Start capture first.", userAction: "Confirm the certificate installation on the device.",
+          wsFrames: "frames", empty: "No traffic yet. Start capture and use the device or an app proxy.",
+          saved: "Saved", removed: "Removed", enabled: "enabled", disabled: "disabled", delete: "delete",
+          adbPathLabel: "ADB path (optional)", adbSave: "Save", adbBrowse: "Browse…", adbPicking: "Pick adb.exe in the dialog…",
+          adbPickFailed: "Could not open the file dialog.",
+          adbSaved: "ADB path saved — device actions will use it.",
+          adbCleared: "Custom path cleared; auto-detection will be used.",
+          adbHint: "Leave empty for auto-detection: ADB env var → Android SDK platform-tools → PATH.",
+        },
+        zh: {
+          start: "▶ 开始抓包", stop: "■ 停止", clear: "清空", paused: "已暂停", pause: "暂停", resume: "继续",
+          running: "抓包中", stopped: "已停止", failed: "错误", har: "导出 HAR", ca: "导出 CA", drawer: "⚙ 设备与规则",
+          filterText: "过滤 域名 / 路径 / 方法…", allMethods: "全部方法", allStatus: "全部状态",
+          selectHint: "选择一条记录查看详情。", request: "请求", response: "响应", ws: "WS", raw: "原始",
+          loadBody: "加载完整报文", bodyTooBig: "报文超过保留上限（已流式转发，不保留全文）。",
+          replay: "重放", replayDone: "已重放为", mapLocal: "Map Local", devices: "Android 设备",
+          refresh: "刷新", disconnect: "断开并还原", connected: "已连接", offline: "离线",
+          restored: "已还原设备网络（已清除代理与隧道）", nothingToRestore: "没有需要还原的会话",
+          adbConflict: "adb 命令超时——通常是因为多个不同版本的 adb 共存、server 反复重启。全机只保留一个 adb（建议用模拟器自带的，如 C:\\leidian\\LDPlayer9\\adb.exe）。",
+          installUserCa: "安装 CA（用户凭据）", installSystemCa: "安装 CA（系统 / root）",
+          guide: "手动模式（无 adb）：把手机 Wi-Fi 代理指向本机 IP 和抓包端口，再到 设置→安全→安装证书 安装 CA。",
+          rules: "Map Local 规则", addRule: "添加规则", hostPattern: "host 匹配（.example.com）",
+          pathPattern: "路径前缀（/api/）", filePath: "本地文件路径", noDevices: "未发现设备（adb）。",
+          adbMissing: "未找到 adb。请安装 Android platform-tools 或设置 ADB 环境变量。",
+          needStart: "请先开始抓包。", userAction: "请在设备上确认证书安装。", wsFrames: "帧",
+          empty: "还没有流量。开始抓包后让设备或应用走代理即可。", saved: "已保存", removed: "已删除",
+          enabled: "启用", disabled: "停用", delete: "删除",
+          adbPathLabel: "ADB 路径（可选）", adbSave: "保存", adbBrowse: "浏览…", adbPicking: "请在弹出的对话框中选择 adb.exe…",
+          adbPickFailed: "无法打开文件选择对话框。",
+          adbSaved: "ADB 路径已保存，后续设备操作将使用该路径。",
+          adbCleared: "已清除自定义路径，恢复自动探测。",
+          adbHint: "留空则自动探测：ADB 环境变量 → Android SDK platform-tools → PATH。",
+        },
+      };
+      let T = I18N.en;
+
+      // ---------- state ----------
+      const sessions = new Map(); // id -> exchange
+      let order = [];             // insertion order of ids
+      let selectedId = null;
+      let running = false;
+      let paused = false;
+      let pendingEvents = [];
+      let detailTab = "request";
+      let listenAddr = "";
+      let adbPath = ""; // user-specified adb executable ("" = auto-detect)
+      let activeSerial = ""; // last device we wired for capture ("" = none)
+
+      // ---------- helpers ----------
+      function statusClass(status) {
+        if (!status) return "s0";
+        const c = Math.floor(status / 10) * 10;
+        if (status >= 600) return "s5";
+        return c === 200 ? "s2" : c === 300 ? "s3" : c === 400 || c === 500 ? String(Math.floor(status / 100)) : "s2";
+      }
+      function sizeText(exchange) {
+        const response = exchange.response;
+        const len = response.kind === "response" ? response.bodyTotalLen : 0;
+        if (!len) return "";
+        return len > 1024 * 1024 ? (len / 1048576).toFixed(1) + "M" : len > 1024 ? (len / 1024).toFixed(1) + "K" : len;
+      }
+      function matchesFilters(exchange) {
+        const text = $("#f-text").value.trim().toLowerCase();
+        const method = $("#f-method").value;
+        const status = $("#f-status").value;
+        if (method && exchange.request.method !== method) return false;
+        const st = exchange.response.kind === "response" ? exchange.response.status : 0;
+        if (status && Math.floor(st / 100) !== Number(status)) return false;
+        if (text) {
+          const haystack = `${exchange.host} ${exchange.request.path} ${exchange.request.method}`.toLowerCase();
+          if (!haystack.includes(text)) return false;
+        }
+        return true;
+      }
+      function visibleIds() {
+        return order.filter((id) => matchesFilters(sessions.get(id)));
+      }
+      function download(name, mime, content) {
+        const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url; link.download = name; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+      function decodeBase64(base64) {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      }
+      function bodyText(base64) {
+        try { return new TextDecoder().decode(decodeBase64(base64)); }
+        catch { return "(binary body — " + base64.length + " base64 chars)"; }
+      }
+
+      // ---------- traffic list (virtualized) ----------
+      const ROW_H = 30;
+      const viewport = $("#viewport");
+      function renderList() {
+        const ids = visibleIds();
+        $("#spacer").style.height = ids.length * ROW_H + "px";
+        const scrollTop = viewport.scrollTop;
+        const height = viewport.clientHeight;
+        const first = Math.max(0, Math.floor(scrollTop / ROW_H) - 4);
+        const count = Math.ceil(height / ROW_H) + 8;
+        viewport.querySelectorAll(".row").forEach((el) => el.remove());
+        for (let i = first; i < Math.min(ids.length, first + count); i++) {
+          const id = ids[i];
+          const exchange = sessions.get(id);
+          const response = exchange.response;
+          const status = response.kind === "response" ? response.status : 0;
+          const statusText = response.kind === "response" ? response.status : (response.kind === "tlsFailed" ? "✗TLS" : "✗ERR");
+          const row = document.createElement("div");
+          row.className = "row" + (id === selectedId ? " selected" : "");
+          row.style.top = i * ROW_H + "px";
+          const tags = [
+            exchange.flags.mapLocal ? "MapLocal" : "",
+            exchange.flags.replay ? "Replay" : "",
+            exchange.flags.streamed ? "Stream" : "",
+            exchange.protocol === "h2" ? "H2" : exchange.protocol === "websocket" ? "WS" : "",
+          ].filter(Boolean).map((t) => `<span class="tag">${t}</span>`).join("");
+          row.innerHTML = `<span class="method">${escapeHtml(exchange.request.method || "—")}</span>` +
+            `<span class="status s${statusClass(status).slice(1)}">${statusText}</span>` +
+            `<span class="host">${escapeHtml(exchange.host)}</span>` +
+            `<span class="path">${escapeHtml(exchange.request.path)}</span>` +
+            (tags ? `<span>${tags}</span>` : "") +
+            `<span class="size">${sizeText(exchange)}</span>`;
+          row.addEventListener("click", () => selectExchange(id));
+          viewport.appendChild(row);
+        }
+      }
+      function escapeHtml(text) {
+        return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+      viewport.addEventListener("scroll", () => requestAnimationFrame(renderList));
+
+      // ---------- detail ----------
+      async function selectExchange(id) {
+        selectedId = id;
+        renderList();
+        renderDetailSkeleton();
+        let exchange;
+        try {
+          const detail = await window.dbxPlugin.invoke("sessions/get", { id });
+          exchange = detail.exchange;
+          exchange._requestBody = detail.requestBodyBase64 ? bodyText(detail.requestBodyBase64) : null;
+          exchange._responseBody = detail.responseBodyBase64 ? bodyText(detail.responseBodyBase64) : null;
+          sessions.set(id, exchange);
+        } catch (error) {
+          $("#detail-body").innerHTML = `<div class="err-text">${escapeHtml(error.message)}</div>`;
+          return;
+        }
+        renderDetail(exchange);
+      }
+      function renderDetailSkeleton() {
+        $("#detail-tabs").hidden = false;
+        $("#detail-body").innerHTML = `<div class="hint">${T.loadBody}…</div>`;
+      }
+      function headersTable(headers) {
+        return "<table class=headers>" + headers
+          .map(([name, value]) => `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(value)}</td></tr>`).join("") + "</table>";
+      }
+      function prettyBody(text) {
+        if (!text) return "";
+        try {
+          const parsed = JSON.parse(text);
+          return JSON.stringify(parsed, null, 2);
+        } catch { return text; }
+      }
+      function renderDetail(exchange) {
+        const request = exchange.request;
+        const response = exchange.response;
+        const tabs = { request: requestTab(exchange), response: responseTab(exchange), ws: wsTab(exchange), raw: rawTab(exchange) };
+        const show = () => { $("#detail-body").innerHTML = tabs[detailTab]; bindDetailActions(exchange); };
+        $("#detail-tabs").querySelectorAll("button").forEach((button) => {
+          button.classList.toggle("active", button.dataset.tab === detailTab);
+          button.onclick = () => { detailTab = button.dataset.tab; show(); };
+        });
+        show();
+      }
+      function messageBody(exchange, side) {
+        const stored = side === "request" ? exchange._requestBody : exchange._responseBody;
+        if (stored !== null && stored !== undefined) return prettyBody(stored);
+        const message = side === "request" ? exchange.request : exchange.response.kind === "response" ? exchange.response : null;
+        if (!message) return "";
+        if (message.bodyTruncated) return "";
+        return prettyBody(new TextDecoder().decode(new Uint8Array(message.bodyPreview)));
+      }
+      function requestTab(exchange) {
+        const request = exchange.request;
+        const body = messageBody(exchange, "request");
+        return `<div class="meta"><b>${escapeHtml(request.method)}</b> ${escapeHtml(exchange.request.path)}` +
+          `<span>${escapeHtml(exchange.host)}:${exchange.port}</span><span>${exchange.protocol}</span></div>` +
+          headersTable(request.headers) +
+          (body ? `<pre class=body>${escapeHtml(body)}</pre>` : request.bodyTruncated ? `<div class="hint">${T.bodyTooBig}</div>` : "");
+      }
+      function responseTab(exchange) {
+        const response = exchange.response;
+        if (response.kind !== "response") {
+          const reason = response.kind === "tlsFailed"
+            ? `TLS handshake rejected: ${escapeHtml(response.detail)}`
+            : response.kind === "upstreamError" ? `Upstream error: ${escapeHtml(response.kind)}` : "Pending…";
+          return `<div class="err-text">${reason}</div>`;
+        }
+        const body = messageBody(exchange, "response");
+        return `<div class="meta"><b>${response.status} ${escapeHtml(response.path)}</b>` +
+          `<span>${exchange.elapsedMs} ms</span></div>` +
+          headersTable(response.headers) +
+          (body ? `<pre class=body>${escapeHtml(body)}</pre>` : response.bodyTruncated ? `<div class="hint">${T.bodyTooBig}</div>` : "") +
+          `<div style="margin-top:8px"><button id="btn-replay">${T.replay}</button></div><div id="replay-result" class="hint"></div>`;
+      }
+      function wsTab(exchange) {
+        if (!exchange.wsFrames || !exchange.wsFrames.length) return `<div class="hint">${T.wsFrames}: 0</div>`;
+        const rows = exchange.wsFrames.map((frame) => {
+          const arrow = frame.direction === "clientToServer" ? "→" : "←";
+          const payload = frame.payloadPreview && frame.payloadPreview.length
+            ? escapeHtml(new TextDecoder().decode(new Uint8Array(frame.payloadPreview)))
+            : "";
+          return `<tr><td>${arrow}</td><td>${frame.opcode}</td><td>${frame.len}</td><td>${payload}</td></tr>`;
+        }).join("");
+        return `<table class="headers"><tr><td>${T.wsFrames}</td></tr>${rows}</table>`;
+      }
+      function rawTab(exchange) {
+        const request = exchange.request;
+        const requestRaw = `${request.method} ${request.path}\n` + request.headers.map(([n, v]) => `${n}: ${v}`).join("\n");
+        const response = exchange.response;
+        const responseRaw = response.kind === "response"
+          ? `HTTP ${response.status} ${response.path}\n` + response.headers.map(([n, v]) => `${n}: ${v}`).join("\n")
+          : response.kind;
+        return `<pre class=body>${escapeHtml(requestRaw + "\n\n---\n\n" + responseRaw)}</pre>`;
+      }
+      function bindDetailActions(exchange) {
+        const replay = $("#btn-replay");
+        if (replay) {
+          replay.onclick = async () => {
+            replay.disabled = true;
+            try {
+              const result = await window.dbxPlugin.invoke("replay/send", { id: exchange.id });
+              $("#replay-result").textContent = `${T.replayDone} #${result.exchangeId}`;
+            } catch (error) {
+              $("#replay-result").textContent = error.message;
+            } finally { replay.disabled = false; }
+          };
+        }
+      }
+
+      // ---------- events & sync ----------
+      function applySessionEvent(event) {
+        const params = event.params;
+        if (params.type === "added" || (params.type === "updated" && !sessions.has(params.exchange.id))) {
+          if (!sessions.has(params.exchange.id)) order.push(params.exchange.id);
+          sessions.set(params.exchange.id, params.exchange);
+        } else if (params.type === "updated") {
+          sessions.set(params.exchange.id, params.exchange);
+        } else if (params.type === "evicted" && order.length) {
+          const oldest = order.shift();
+          sessions.delete(oldest);
+          if (selectedId === oldest) selectedId = null;
+        }
+        renderList();
+        if (selectedId && sessions.has(selectedId)) renderDetail(sessions.get(selectedId));
+      }
+      window.dbxPlugin.onEvent((event) => {
+        if (event.method !== "capture/session") return;
+        if (paused) { pendingEvents.push(event); return; }
+        applySessionEvent(event);
+      });
+
+      async function resync() {
+        const list = await window.dbxPlugin.invoke("sessions/list", {});
+        sessions.clear();
+        order = [];
+        for (const exchange of list.sessions) {
+          sessions.set(exchange.id, exchange);
+          order.push(exchange.id);
+        }
+        renderList();
+      }
+
+      // ---------- status ----------
+      async function refreshStatus() {
+        try {
+          const status = await window.dbxPlugin.invoke("capture/status", {});
+          running = status.running;
+          listenAddr = status.listenAddr || "";
+          const pill = $("#status-pill");
+          pill.textContent = running ? `${T.running} · ${listenAddr}` : T.stopped;
+          pill.className = "pill " + (running ? "running" : "stopped");
+          $("#btn-start").disabled = running;
+          $("#btn-stop").disabled = !running;
+          $("#conn-hint").textContent = status.totalDropped ? `evicted ${status.totalDropped}` : "";
+        } catch { /* sidecar not ready yet */ }
+      }
+
+      // ---------- actions ----------
+      async function withButton(button, action) {
+        button.disabled = true;
+        try { return await action(); }
+        catch (error) { setPillError(friendlyAdbError(error.message)); throw error; }
+        finally { button.disabled = false; }
+      }
+      function friendlyAdbError(message) {
+        return /timed?\s?out/i.test(message) ? `${message} — ${T.adbConflict}` : message;
+      }
+      function setPillError(message) {
+        const pill = $("#status-pill");
+        pill.className = "pill error";
+        pill.textContent = `${T.failed}: ${message}`;
+      }
+      $("#btn-start").addEventListener("click", () => withButton($("#btn-start"), async () => {
+        const result = await window.dbxPlugin.invoke("capture/start", {});
+        listenAddr = result.listenAddr;
+        $("#conn-hint").textContent = `${T.guide}`;
+        await refreshStatus();
+      }));
+      $("#btn-stop").addEventListener("click", () => withButton($("#btn-stop"), async () => {
+        await window.dbxPlugin.invoke("device/disconnect", deviceParams({})).catch(() => {});
+        await window.dbxPlugin.invoke("capture/stop", {});
+        await refreshStatus();
+      }));
+      $("#btn-clear").addEventListener("click", async () => {
+        await window.dbxPlugin.invoke("sessions/clear", {});
+        sessions.clear(); order = []; selectedId = null; renderList();
+        $("#detail-body").innerHTML = `<div class="placeholder">${T.selectHint}</div>`;
+      });
+      $("#btn-pause").addEventListener("click", () => {
+        paused = !paused;
+        $("#btn-pause").textContent = paused ? T.resume : T.pause;
+        if (!paused) { pendingEvents.forEach(applySessionEvent); pendingEvents = []; }
+      });
+      $("#btn-har").addEventListener("click", () => withButton($("#btn-har"), async () => {
+        const result = await window.dbxPlugin.invoke("har/export", {});
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        download(`dbx-capture-${stamp}.har`, "application/json", JSON.stringify(result.har, null, 2));
+      }));
+      $("#btn-ca").addEventListener("click", () => withButton($("#btn-ca"), async () => {
+        const result = await window.dbxPlugin.invoke("ca/exportPem", {});
+        download("dbx-capture-ca.pem", "application/x-pem-file", result.pem);
+      }));
+      $("#btn-drawer").addEventListener("click", () => {
+        const drawer = $("#drawer");
+        drawer.classList.toggle("open");
+        if (drawer.classList.contains("open")) refreshDevices();
+      });
+      ["#f-text", "#f-method", "#f-status"].forEach((selector) => {
+        $(selector).addEventListener("input", renderList);
+        $(selector).addEventListener("change", renderList);
+      });
+
+      // ---------- device panel ----------
+      // Host storage helpers (persist the adb path across sessions).
+      async function storageGet(key) {
+        try { return await window.dbxPlugin.storage.get(key); }
+        catch { return (await window.dbxPlugin.invoke("host.storageGet", { key })).value ?? null; }
+      }
+      async function storageSet(key, value) {
+        try { return await window.dbxPlugin.storage.set(key, value); }
+        catch { return await window.dbxPlugin.invoke("host.storageSet", { key, value }); }
+      }
+      async function storageDelete(key) {
+        try { return await window.dbxPlugin.storage.delete(key); }
+        catch { return await window.dbxPlugin.invoke("host.storageDelete", { key }); }
+      }
+      // Optional adbPath rides on every device call; "" means auto-detect.
+      function deviceParams(extra) {
+        return adbPath ? { ...extra, adbPath } : { ...extra };
+      }
+      async function loadAdbPath() {
+        try {
+          const value = await storageGet("capture.adbPath");
+          if (typeof value === "string") {
+            adbPath = value.trim();
+            $("#adb-path").value = adbPath;
+            $("#adb-path-hint").textContent = adbPath ? T.adbSaved : T.adbHint;
+          } else {
+            $("#adb-path-hint").textContent = T.adbHint;
+          }
+        } catch { $("#adb-path-hint").textContent = T.adbHint; }
+      }
+
+      async function refreshDevices() {
+        const target = $("#device-list");
+        try {
+          const result = await window.dbxPlugin.invoke("device/list", deviceParams({}));
+          const devices = result.devices || [];
+          target.innerHTML = devices.length
+            ? devices.map((device) => `<div class=device><span class=serial>${escapeHtml(device.serial)}</span>` +
+                `<span class=hint>${escapeHtml(device.model)}</span><span class="tag">${device.state}</span>` +
+                `<button data-serial="${escapeHtml(device.serial)}">${T.connected}</button>` +
+                `<button data-ca-user="${escapeHtml(device.serial)}">${T.installUserCa}</button>` +
+                `<button data-ca-system="${escapeHtml(device.serial)}">${T.installSystemCa}</button></div>`).join("")
+            : T.noDevices;
+          target.querySelectorAll("button[data-serial]").forEach((button) => {
+            button.onclick = () => connectDevice(button.dataset.serial);
+          });
+          target.querySelectorAll("button[data-ca-user]").forEach((button) => {
+            button.onclick = () => installCa(button.dataset.caUser, "user", button);
+          });
+          target.querySelectorAll("button[data-ca-system]").forEach((button) => {
+            button.onclick = () => installCa(button.dataset.caSystem, "system", button);
+          });
+        } catch (error) {
+          target.textContent = friendlyAdbError(error.message).includes("adb not found") || friendlyAdbError(error.message).includes("adb path is invalid")
+            ? `${T.adbMissing} (${error.message})`
+            : friendlyAdbError(error.message);
+        }
+      }
+      async function connectDevice(serial) {
+        if (!running) { setPillError(T.needStart); return; }
+        await withButton($("#btn-devices"), async () => {
+          await window.dbxPlugin.invoke("device/connect", deviceParams({ serial }));
+          activeSerial = serial;
+          await refreshStatus();
+        });
+      }
+      async function installCa(serial, mode, button) {
+        button.disabled = true;
+        try {
+          const result = await window.dbxPlugin.invoke("device/installCa", deviceParams({ serial, mode }));
+          $("#device-guide").textContent = result.userActionRequired ? `${T.userAction} ${result.detail}` : T.saved;
+        } catch (error) {
+          $("#device-guide").textContent = error.message;
+        } finally { button.disabled = false; }
+      }
+      $("#btn-devices").addEventListener("click", () => withButton($("#btn-devices"), refreshDevices));
+      $("#btn-disconnect").addEventListener("click", () => withButton($("#btn-disconnect"), async () => {
+        const result = await window.dbxPlugin.invoke("device/disconnect", deviceParams({ serial: activeSerial }));
+        activeSerial = "";
+        $("#device-guide").textContent = result.cleaned ? `${T.restored}: ${result.cleaned}` : T.nothingToRestore;
+        await refreshStatus();
+      }));
+      $("#btn-adb-save").addEventListener("click", () => withButton($("#btn-adb-save"), async () => {
+        const value = $("#adb-path").value.trim();
+        try {
+          if (value) await storageSet("capture.adbPath", value); else await storageDelete("capture.adbPath");
+          adbPath = value;
+          $("#adb-path-hint").textContent = value ? T.adbSaved : T.adbCleared;
+          await refreshDevices();
+        } catch (error) {
+          $("#adb-path-hint").textContent = error.message;
+        }
+      }));
+      $("#btn-adb-browse").addEventListener("click", () => withButton($("#btn-adb-browse"), async () => {
+        $("#adb-path-hint").textContent = T.adbPicking;
+        let result;
+        try {
+          result = await window.dbxPlugin.invoke("device/pickAdb", {});
+        } catch (error) {
+          $("#adb-path-hint").textContent = error.message || T.adbPickFailed;
+          return;
+        }
+        const picked = result?.path;
+        if (!picked) { $("#adb-path-hint").textContent = T.adbHint; return; }
+        // Picked: fill the field and persist immediately.
+        $("#adb-path").value = picked;
+        adbPath = picked;
+        try {
+          await storageSet("capture.adbPath", picked);
+          $("#adb-path-hint").textContent = T.adbSaved;
+          await refreshDevices();
+        } catch (error) {
+          $("#adb-path-hint").textContent = error.message;
+        }
+      }));
+
+      // ---------- map local ----------
+      async function refreshRules() {
+        const result = await window.dbxPlugin.invoke("mapLocal/list", {});
+        const list = $("#rule-list");
+        list.innerHTML = (result.rules || []).map((rule) => {
+          const state = rule.enabled ? T.enabled : T.disabled;
+          return `<div class=rule><div><code>${escapeHtml(rule.hostPattern || "*")}${escapeHtml(rule.pathPattern || "")}</code>` +
+            `<div class=hint>${escapeHtml(rule.filePath)} · ${state}</div></div>` +
+            `<div><button data-toggle="${escapeHtml(rule.id)}">${rule.enabled ? T.disabled : T.enabled}</button>` +
+            `<button data-remove="${escapeHtml(rule.id)}" class=danger>${T.delete}</button></div></div>`;
+        }).join("");
+        list.querySelectorAll("button[data-remove]").forEach((button) => {
+          button.onclick = async () => {
+            await window.dbxPlugin.invoke("mapLocal/remove", { id: button.dataset.remove });
+            refreshRules();
+          };
+        });
+        list.querySelectorAll("button[data-toggle]").forEach((button) => {
+          button.onclick = async () => {
+            const rule = (await window.dbxPlugin.invoke("mapLocal/list", {})).rules.find((r) => r.id === button.dataset.toggle);
+            await window.dbxPlugin.invoke("mapLocal/set", { rule: { ...rule, enabled: !rule.enabled } });
+            refreshRules();
+          };
+        });
+      }
+      $("#btn-rule-add").addEventListener("click", async () => {
+        const hostPattern = $("#rule-host").value.trim();
+        const pathPattern = $("#rule-path").value.trim();
+        const filePath = $("#rule-file").value.trim();
+        if (!filePath) return;
+        await window.dbxPlugin.invoke("mapLocal/set", {
+          rule: { id: "r-" + Date.now(), hostPattern, pathPattern, filePath, enabled: true },
+        });
+        $("#rule-host").value = ""; $("#rule-path").value = ""; $("#rule-file").value = "";
+        refreshRules();
+      });
+
+      // ---------- locale & boot ----------
+      function applyLocale(locale) {
+        T = I18N[String(locale || "en").toLowerCase().startsWith("zh") ? "zh" : "en"];
+        document.documentElement.lang = T === I18N.zh ? "zh-CN" : "en";
+        $("#btn-start").textContent = T.start;
+        $("#btn-stop").textContent = T.stop;
+        $("#btn-clear").textContent = T.clear;
+        $("#btn-pause").textContent = paused ? T.resume : T.pause;
+        $("#btn-har").textContent = T.har;
+        $("#btn-ca").textContent = T.ca;
+        $("#btn-drawer").textContent = T.drawer;
+        $("#f-text").placeholder = T.filterText;
+        $("#f-method").querySelector("option[value='']").textContent = T.allMethods;
+        $("#f-status").querySelector("option[value='']").textContent = T.allStatus;
+        $("#device-guide").textContent = T.guide;
+        $("#drawer section:nth-of-type(2) h2").textContent = T.rules;
+        $("#btn-rule-add").textContent = T.addRule;
+        $("#rule-host").placeholder = T.hostPattern;
+        $("#rule-path").placeholder = T.pathPattern;
+        $("#rule-file").placeholder = T.filePath;
+        $("#btn-devices").textContent = T.refresh;
+        $("#btn-disconnect").textContent = T.disconnect;
+        $("#adb-path-label").textContent = T.adbPathLabel;
+        $("#btn-adb-save").textContent = T.adbSave;
+        $("#btn-adb-browse").textContent = T.adbBrowse;
+        $("#adb-path").placeholder = "C:\\platform-tools\\adb.exe";
+        $("#detail-tabs").querySelectorAll("button").forEach((button) => {
+          button.textContent = { request: T.request, response: T.response, ws: T.ws, raw: T.raw }[button.dataset.tab];
+        });
+      }
+
+      window.dbxPlugin.ready.then(async (context) => {
+        applyLocale(window.dbxPlugin.locale);
+        $("#detail-body").innerHTML = `<div class="placeholder">${T.empty}</div>`;
+        await loadAdbPath();
+        await refreshStatus();
+        await resync();
+        await refreshRules().catch(() => {});
+        if (running) $("#conn-hint").textContent = "";
+        // Belt-and-braces: even if the event stream drops (permission gap or
+        // backpressure), a periodic resync keeps the list in sync with the
+        // sidecar's store. Events remain the primary real-time path.
+        let statusTicks = 0;
+        setInterval(async () => {
+          await refreshStatus();
+          if (++statusTicks % 5 === 0 && running && !paused) await resync().catch(() => {});
+        }, 4000);
+      });
+    </script>
+  </body>
+</html>
